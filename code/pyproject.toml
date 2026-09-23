@@ -1,0 +1,47 @@
+[project]
+name = "global-local-models"
+version = "0.1.0"
+description = "Replication package for 'How Global is Predictability?'"
+requires-python = ">=3.12"
+
+# The packages that determine numerical output are pinned exactly, to the
+# versions under which the paper's model artifacts and exhibits were produced.
+# A refit must differ from them only because of a code change, never because
+# a library moved underneath us. Everything else is left loose. Exact versions
+# for the whole tree live in uv.lock, which is what makes `uv sync` reproduce
+# this environment elsewhere.
+#
+# One recorded exception: the paper's linear ridge artifacts (Local, Global,
+# Soft, 2Stage, JointTune) were written under scikit-learn 1.9.0 and reproduce
+# under the pinned 1.8.0 to <=1e-17 on predictions rather than bit-for-bit.
+dependencies = [
+    # panels, linear algebra and estimation - pinned, see above
+    "numpy==2.4.2",
+    "pandas==2.2.3",
+    "pyarrow==23.0.0",
+    "scipy==1.17.1",
+    "scikit-learn==1.8.0",
+    # XGBPanelCV and the XGB model family (Tables 9-10, Figure 8). Pinned
+    # exactly for the same reason as the rest of this block: the boosted trees
+    # are numerically load-bearing, and nothing in Data/Models was produced
+    # under an earlier version, so 3.4.0 is the version of record for them.
+    "xgboost==3.4.0",
+    "optuna>=4.0",
+    # parallel fitting (see fit_models.py)
+    "dask[distributed]>=2024.1",
+    "threadpoolctl>=3.5",
+    "tqdm>=4.66",
+    # exhibits - also pinned. _save_figure uses bbox_inches="tight", so a
+    # matplotlib font-metrics change silently shifts every figure by a pixel
+    # or two, and statsmodels drives the alpha regressions in tables 4 and 5.
+    "matplotlib==3.10.8",
+    "statsmodels==0.14.6",
+    "stargazer==0.0.7",
+    # build_data.py downloads from contrib.global_factor on WRDS
+    "wrds>=3.2",
+    # not used by the CLIs; kept so the lock matches the environment of record
+    "ipykernel>=6.29",
+]
+
+[tool.uv]
+package = false

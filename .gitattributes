@@ -1,0 +1,9 @@
+# Normalize text files, except where a byte change would break a tool.
+* text=auto
+
+# Everything under Data/ is hashed in code/CHECKSUMS.sha256 and must
+# round-trip through git byte-for-byte (the shipped CSVs are CRLF).
+Data/** -text
+
+# The manifest itself must be LF for sha256sum -c.
+code/CHECKSUMS.sha256 text eol=lf
