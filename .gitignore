@@ -21,3 +21,10 @@ __pycache__/
 # OS noise
 .DS_Store
 Thumbs.db
+
+# Pseudo data: only the generated stand-in for the WRDS download ships
+# (Raw/ and HelperData/); what the pipeline builds on top of it does not.
+PseudoData/*
+!PseudoData/Raw/
+!PseudoData/HelperData/
+PseudoResults/

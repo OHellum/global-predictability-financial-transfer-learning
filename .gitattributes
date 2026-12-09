@@ -7,3 +7,6 @@ Data/** -text
 
 # The manifest itself must be LF for sha256sum -c.
 code/CHECKSUMS.sha256 text eol=lf
+
+# Pseudo data ships as generated; keep its CSVs byte-for-byte too.
+PseudoData/** -text
