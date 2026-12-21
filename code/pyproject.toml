@@ -23,8 +23,7 @@ dependencies = [
     "scikit-learn==1.8.0",
     # XGBPanelCV and the XGB model family (Tables 9-10, Figure 8). Pinned
     # exactly for the same reason as the rest of this block: the boosted trees
-    # are numerically load-bearing, and nothing in Data/Models was produced
-    # under an earlier version, so 3.4.0 is the version of record for them.
+    # are numerically load-bearing.
     "xgboost==3.4.0",
     "optuna>=4.0",
     # parallel fitting (see fit_models.py)

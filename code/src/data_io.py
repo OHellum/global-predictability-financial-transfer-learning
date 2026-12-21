@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from . import artifacts, config, xgb_compat
+from . import artifacts, config
 
 
 class MissingInputError(Exception):
@@ -82,18 +82,7 @@ def _unpickle(path):
         # Linear models pickled under a different sklearn minor version load fine.
         warnings.simplefilter("ignore")
         with open(path, "rb") as f:
-            try:
-                return pickle.load(f)
-            except Exception as error:
-                # An xgboost booster serialized by another platform's build of
-                # the same version; retry through its portable format. Only
-                # this one failure is retried, and only after the normal path
-                # has been tried. See xgb_compat.
-                if not xgb_compat.is_unserialize_error(error):
-                    raise
-            f.seek(0)
-            with xgb_compat.booster_recovery():
-                return pickle.load(f)
+            return pickle.load(f)
 
 
 def load_country_model(kind, country, family=None):
@@ -102,7 +91,7 @@ def load_country_model(kind, country, family=None):
     `family` selects a nonlinear variant ('RFF' or 'XGB'). Those artifacts --
     and the restricted-characteristic models of Tables 7 and 8 -- are
     `estimators.RFFRidge` and `estimators.ENBoost` instances rather than plain
-    sklearn estimators, so unpickling them imports replication.estimators --
+    sklearn estimators, so unpickling them imports src.estimators --
     which is why that module keeps itself free of optuna.
     """
     hint = "" if family is None else f"run fit_models.py --models {family}-{kind}"
@@ -148,7 +137,7 @@ def load_us_model():
 
 
 def load_joint_model():
-    """The joint local-and-global model (replication.models.JointModel).
+    """The joint local-and-global model (src.models.JointModel).
     Fitted jointly on all countries; country k in its gamma/deltas is
     position k in list_countries()."""
     path = _require(config.JOINT_MODEL_PATH, "run fit_models.py --models Joint")
@@ -289,14 +278,13 @@ def feature_theory_groups(features):
     """Table 7's three groups: {'Mispricing'|'Risk'|'Agnostic': [characteristic]}.
 
     Read from the `theory` column of FactorDetails.csv. Two manual adjustments
-    are load-bearing and come from the source notebook: the panels call
-    `ival_me` `intrinsic_value`, and `rvol_252d` has no row in the file at all
-    and is classified agnostic by hand. Without them the split covers 109
-    characteristics rather than 111. `feature_directions` patches the same two
-    names for the same reason.
+    are load-bearing: the panels call `ival_me` `intrinsic_value`, and
+    `rvol_252d` has no row in the file at all and is classified agnostic by
+    hand. Without them the split covers 109 characteristics rather than 111.
+    `feature_directions` patches the same two names for the same reason.
 
-    Order within a group follows FactorDetails.csv, not the panel, because that
-    is the column order the notebook handed to the elastic net.
+    Order within a group follows FactorDetails.csv, not the panel, and is the
+    column order the elastic net is fitted on.
     """
     details = pd.read_csv(_require(config.FACTOR_DETAILS_PATH), encoding="ISO-8859-1")
     helper = details[["abr_jkp", "theory"]].dropna()

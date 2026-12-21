@@ -1,11 +1,12 @@
 """Cross-validation estimators used by the hyperparameter searches.
 
 Imports depend on numpy, pandas and scikit-learn only — no optuna, and xgboost
-only lazily inside `XGBPanelCV.fit` — so that data_io and the exhibits can
+only inside the functions that use it — so that data_io and the exhibits can
 import the package without pulling in the fitting stack. That matters because
 data_io unpickles `RFFRidge` and `ENBoost` artifacts from this module.
 """
 import inspect
+import math
 
 import numpy as np
 import pandas as pd
@@ -15,15 +16,13 @@ from sklearn.linear_model import ElasticNet, Ridge
 def takes_time(model):
     """Whether `model.predict` wants the period labels.
 
-    Decided from the signature, NOT with `isinstance`: an RFF model saved by
-    the source notebooks unpickles as root `models.RFFRidge`, so an isinstance
-    check against the ported class silently says no and the call then fails on
-    a missing positional argument.
+    Decided from the signature of `predict` rather than from the model's
+    class, so it holds for any model that takes the labels.
 
     `ENBoost` is the case the signature alone gets wrong. Its `predict` always
     accepts `time`, but it only forwards it to the base model, so whether the
     argument is wanted is the base model's answer, not its own: an `ENBoost`
-    over `RFFRidge` needs it and one over an xgboost regressor breaks on it.
+    over `RFFRidge` needs it and one over boosted trees breaks on it.
     Hence the recursion through `base_model`.
     """
     base = getattr(model, "base_model", None)
@@ -51,14 +50,9 @@ def predict_panel(model, X, time):
 def _float_matrix(X):
     """`X` as a plain float64 array, whatever it arrives as.
 
-    The panels are pandas nullable `Float64`, and the original code reached for
-    `np.matrix(X)` here. On a nullable frame that yields an **object** array, so
-    every downstream operation runs in Python object arithmetic — and `np.cos`
-    on an object array does not merely crawl, it raises outright:
-
-        TypeError: loop of ufunc does not support argument 0 of type float
-        which has no callable cos method
-
+    The panels are pandas nullable `Float64`. Converted without an explicit
+    dtype, such a frame becomes an **object** array, on which every operation
+    runs in Python object arithmetic and `np.cos` raises a `TypeError`.
     """
     if hasattr(X, "to_numpy"):
         return X.to_numpy(dtype=np.float64)
@@ -205,9 +199,9 @@ def ridge_cv_score(folds, alpha):
 class ENBoost:
     """Elastic net fitted to the residual of a shrunken base model.
 
-    Prediction is `nu * base.predict(X) + model.predict(X)`. Kept for
-    completeness: the fitters fold the coefficients together instead, which is
-    what keeps the saved artifacts plain sklearn objects.
+    Prediction is `nu * base.predict(X) + model.predict(X)`. The nonlinear and
+    restricted-characteristic transfers are saved as this class; the linear
+    ones fold the two coefficient vectors together and save a plain estimator.
     """
 
     def __init__(self, alpha, l1_ratio, nu, tol, base_model, feature_subset=None):
@@ -254,8 +248,8 @@ class ENBoost:
 class ENBoostPanelCV:
     """Blocked-by-date panel CV score for one (alpha, l1_ratio, nu) triple.
 
-    The base model's predictions are supplied pre-computed: the original
-    recomputed them inside every optuna trial even though they never change.
+    The base model's predictions are supplied pre-computed, because they do
+    not change from one optuna trial to the next.
     """
 
     def __init__(self, alpha, l1_ratio, nu, tol, base_preds, K=5):
@@ -391,10 +385,65 @@ class RFFRidge:
         return self.model.predict(rff_features(X, self.w, self.eta, time, countries))
 
 
+XGB_ROUNDS = 100  # xgboost's default; not tuned
+XGB_SAMPLING_SEED = 0
+
+
+def _xgb_matrix(X, label=None):
+    import xgboost as xgb
+
+    return xgb.DMatrix(_float_matrix(X), label=label, feature_names=list(X.columns))
+
+
+def xgb_fit(X, y, params):
+    """Gradient-boosted trees, with each tree's rows and columns drawn by numpy.
+
+    xgboost's own sampling depends on the platform and the thread count, so it
+    is not used. Rows left out of a tree get a zero gradient and Hessian, which
+    is what `subsample` does to them, and columns left out a zero weight.
+    """
+    import xgboost as xgb
+
+    y = _float_matrix(y)
+    n_rows, n_cols = X.shape
+    n_drawn = int(round(params["colsample_bytree"] * n_cols))
+
+    dtrain = _xgb_matrix(X, label=y)
+    booster = xgb.Booster({
+        "tree_method": "hist",
+        "objective": "reg:squarederror",
+        "max_depth": params["max_depth"],
+        "eta": params["eta"],
+        "lambda": params["lambda"],
+        "nthread": params["nthread"],
+        # xgboost keeps exactly the n_drawn columns with positive weight. The
+        # 0.5 is there because it rounds this fraction of n_cols down.
+        "colsample_bytree": min((n_drawn + 0.5) / n_cols, 1.0),
+        "base_score": float(np.float32(math.fsum(y) / n_rows)),
+    }, [dtrain])
+
+    rng = np.random.default_rng(XGB_SAMPLING_SEED)
+    y = y.astype(np.float32)
+    for i in range(XGB_ROUNDS):
+        weights = np.zeros(n_cols, dtype=np.float32)
+        weights[rng.permutation(n_cols)[:n_drawn]] = 1.0
+        dtrain.set_info(feature_weights=weights)
+
+        hess = (rng.random(n_rows) < params["subsample"]).astype(np.float32)
+        grad = booster.predict(dtrain, training=True) - y
+        grad[hess == 0] = 0.0
+        booster.boost(dtrain, i, grad=grad, hess=hess)
+    return booster
+
+
+def xgb_predict(booster, X):
+    return booster.predict(_xgb_matrix(X))
+
+
 class XGBPanelCV:
     """Blocked-by-date panel CV score for one set of xgboost parameters.
 
-    xgboost is imported inside `fit` rather than at module scope so that
+    xgboost is imported inside `xgb_fit` rather than at module scope so that
     data_io and the exhibits, which unpickle `RFFRidge` and `ENBoost` from this
     module, do not pay for a heavy native import they never use.
     """
@@ -406,10 +455,9 @@ class XGBPanelCV:
         self.score = None
 
     def fit(self, X, y, time):
-        import xgboost as xgb
-
         dates = pd.unique(time)
         K = self.K
+        y = _float_matrix(y)
 
         idx = int(np.ceil(len(dates) / K))
         scores = np.zeros(K)
@@ -417,32 +465,21 @@ class XGBPanelCV:
             sdf_dates = _fold_dates(dates, i, K, idx)
 
             in_val = np.asarray(time.isin(sdf_dates))
-            X_t, X_val = X[~in_val], X[in_val]
-            y_t, y_val = y[~in_val], y[in_val]
+            booster = xgb_fit(X[~in_val], y[~in_val], self.params)
+            errors = y[in_val] - xgb_predict(booster, X[in_val])
 
-            model = xgb.XGBRegressor(**self.params)
-            model.fit(X_t, y_t)
+            # fsum rounds once, so the score cannot depend on the platform's
+            # summation order.
+            scores[i] = math.fsum(errors ** 2) / len(errors)
 
-            scores[i] = np.mean((y_val - model.predict(X_val)) ** 2)
-
-        self.score = np.mean(scores)
+        self.score = math.fsum(scores) / K
 
 
 class XGBPanelModel:
-    """A fitted xgboost regressor that pickles through a portable format.
+    """A fitted booster that pickles as its `save_model` document.
 
-    A bare `XGBRegressor` must not be pickled into an artifact. Its
-    `__getstate__` serializes the booster with `XGBoosterSerializeToBuffer`,
-    xgboost's *checkpoint* format.
-
-    So the state this class hands to pickle is the `save_model` document
-    instead: the same bytes an `.ubj` file would hold, which is the format
-    xgboost documents as stable across versions, languages and platforms. The
-    booster is rebuilt from them on the way back in. The two extra lines around
-    `save_raw` reproduce what `XGBModel.save_model` does---it stashes the
-    sklearn `_estimator_type` in a booster attribute before writing and clears
-    it afterwards---because that method only accepts a file path and the
-    artifact wants bytes.
+    xgboost's own pickling uses a checkpoint format that cannot be read on
+    another platform.
     """
 
     def __init__(self, model, params=None, tuned_params=None):
@@ -451,26 +488,16 @@ class XGBPanelModel:
         self.tuned_params = tuned_params
 
     def predict(self, X):
-        return self.model.predict(X)
+        return xgb_predict(self.model, X)
 
     def __getstate__(self):
-        import json
-
-        booster = self.model.get_booster()
-        booster.set_attr(scikit_learn=json.dumps({"_estimator_type": self.model._get_type()}))
-        try:
-            raw = bytes(booster.save_raw(raw_format="ubj"))
-        finally:
-            booster.set_attr(scikit_learn=None)
         state = self.__dict__.copy()
-        state["model"] = {"raw": raw, "params": self.model.get_params()}
+        state["model"] = {"raw": bytes(self.model.save_raw(raw_format="ubj"))}
         return state
 
     def __setstate__(self, state):
         import xgboost as xgb
 
         saved = state.pop("model")
-        model = xgb.XGBRegressor(**saved["params"])
-        model.load_model(bytearray(saved["raw"]))
         self.__dict__.update(state)
-        self.model = model
+        self.model = xgb.Booster(model_file=bytearray(saved["raw"]))

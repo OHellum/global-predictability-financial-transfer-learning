@@ -632,12 +632,7 @@ def table_9():
             columns=config.NONLINEAR_SETTINGS,
         )))
 
-    # Fixed three decimals. This was "%#.3g", three *significant* digits, which
-    # makes the decimal count depend on each cell's magnitude rather than on a
-    # shared scale: RFF Local printed 0.0332 (four decimals) beside Global's 0.219
-    # (three), and Panel B put 0.795 beside 2.05. A fixed decimal count is what
-    # keeps a column readable down its length -- the precision is the same in
-    # every cell, so the digits line up and the eye can compare them.
+    # Fixed three decimals, so that the digits line up down each column.
     latex = "\n".join(f"% {title}\n" + df.to_latex(float_format="%.3f")
                       for title, df in panels)
     return _save_table(latex, "table_9")

@@ -113,7 +113,7 @@ def run(force=False):
             deciles = _weighted_portfolio_returns(df_pf, config.N_DECILES)
             deciles["country"] = country
             # Weight for cross-country aggregation: the country's total
-            # (capped) market equity that month, as in the notebook.
+            # (capped) market equity that month.
             deciles = deciles.merge(country_weight.rename("weight").reset_index(), on="eom")
             decile[model].append(deciles)
 

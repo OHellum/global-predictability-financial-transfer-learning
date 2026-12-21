@@ -272,13 +272,11 @@ def create_save_design_matrices(split_dir, split, countries, sequential=False):
     ZZs is (K, p, p) and ZYs is (K, p, 1), both float64, in sorted-country
     order.
 
-    The panels are pandas nullable Float64. The original built these with
-    np.matrix(df), which on nullable columns yields an *object*-dtype array,
-    so every cross-product ran in Python object arithmetic -- hours rather
-    than seconds, and the stored result was an object array too. Casting with
-    .to_numpy(dtype=np.float64) first is the same arithmetic in BLAS. The
-    explicit reshape on ZY preserves the (p, 1) element shape that np.matrix
-    produced implicitly; a plain ndarray would collapse it to (p,).
+    The panels are pandas nullable Float64, so each is cast with
+    .to_numpy(dtype=np.float64) before the cross-products; converted without
+    a dtype it becomes an *object* array and the products run in Python object
+    arithmetic rather than in BLAS. The reshape on ZY keeps each element
+    (p, 1).
     """
     print(f"  {split} design matrices: creating...", flush=True)
     ZZs = []

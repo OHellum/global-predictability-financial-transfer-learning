@@ -472,24 +472,18 @@ def _joint_residual_variance(model, countries):
     return float(np.var(residuals)), len(residuals)
 
 
-def _posterior_rhs(ZYs, p, K, order):
+def _posterior_rhs(ZYs, p, K):
     """Right-hand side of the posterior mean system.
 
-    `order` selects between the notebook's construction and the one that
-    matches the precision matrix.
+    The local block is stacked country by country, as in the precision matrix
+    (A22 is block-diagonal by country) and in JointModel.fit.
     """
     head = np.sum(ZYs, axis=0, dtype=np.float64).reshape(p, 1)
-    if order == "notebook":
-        tail = np.concatenate(ZYs.reshape(K, p).T).reshape(K * p, 1)
-    elif order == "country_major":
-        tail = ZYs.reshape(K * p, 1).astype(np.float64)
-    else:
-        raise ValueError(f"unknown rhs order: {order}")
+    tail = ZYs.reshape(K * p, 1).astype(np.float64)
     return np.concatenate([head, tail]).reshape((K + 1) * p).astype(np.float64)
 
 
-def fit_bayes(countries, rhs_order=None, draws=None, verbose=False,
-              model=None, sigma_2=None):
+def fit_bayes(countries, draws=None, verbose=False, model=None, sigma_2=None):
     """Posterior mean and globalness of the joint model's coefficients.
 
     This is a measurement, not a predictive model, and the distinction matters:
@@ -511,7 +505,6 @@ def fit_bayes(countries, rhs_order=None, draws=None, verbose=False,
     from scipy.stats import multivariate_normal
 
     draws = config.BAYES_DRAWS if draws is None else draws
-    rhs_order = config.BAYES_RHS_ORDER if rhs_order is None else rhs_order
     # `model` and `sigma_2` are injectable so alternative joint fits can be
     # compared without writing any of them to disk.
     model = data_io.load_joint_model() if model is None else model
@@ -538,7 +531,7 @@ def fit_bayes(countries, rhs_order=None, draws=None, verbose=False,
     A = np.block([[A11, A21.T], [A21, A22]])
 
     S = np.linalg.inv(A)
-    rhs = _posterior_rhs(ZYs, p, K, rhs_order)
+    rhs = _posterior_rhs(ZYs, p, K)
     g = S @ rhs
 
     # Symmetrise: inv() leaves asymmetry at round-off that rvs rejects.
@@ -561,7 +554,7 @@ def fit_bayes(countries, rhs_order=None, draws=None, verbose=False,
         config.GAMMA_UPPER_PATH: np.quantile(gammas, 0.975, axis=0),
     }
     notes = [
-        f"sigma^2={sigma_2:.4g}, {draws:,} posterior draws, rhs order '{rhs_order}'",
+        f"sigma^2={sigma_2:.4g}, {draws:,} posterior draws",
         f"mean globalness G={mean_fracs.mean():.3f} "
         f"[{np.quantile(fracs.mean(axis=1), 0.025):.3f}, "
         f"{np.quantile(fracs.mean(axis=1), 0.975):.3f}]",
@@ -632,8 +625,7 @@ def _globalness_from_moments(ZZs, ZYs, tau_0, tau, sigma_2, draws, rng_seed):
         *[(1.0 / tau[c]) * np.eye(p) for c in range(K)])
     A = np.block([[A11, A21.T], [A21, A22]])
 
-    rhs = _posterior_rhs(np.array([z.reshape(p, 1) for z in ZYs], dtype=object),
-                         p, K, config.BAYES_RHS_ORDER)
+    rhs = _posterior_rhs(np.array([z.reshape(p, 1) for z in ZYs], dtype=object), p, K)
     factor = cho_factor(A, lower=True)
     mean = cho_solve(factor, rhs)
 
@@ -836,16 +828,7 @@ def fit_rff_global(countries, trials=None, verbose=False):
 
 
 def _tune_xgb(X, y, eom, name, trials, verbose, nthread=None):
-    """Search over the five gradient-boosting parameters.
-
-    `nthread` is set explicitly on every fit and defaults to
-    `config.XGB_THREADS`. It belongs to the model definition rather than to the
-    environment: xgboost accumulates its histograms per thread, so the CV score
-    moves with the thread count (five distinct scores across 1-16 threads on
-    IRL, 1.6e-3 relative), enough to change which trial wins. Pinning it is
-    what makes an XGB fit reproduce on another machine. The ridge searches need
-    no such care---their scores were measured identical from 1 to 16 threads.
-    """
+    """Search over the five gradient-boosting parameters."""
     n_features = X.shape[1]
     nthread = config.XGB_THREADS if nthread is None else nthread
 
@@ -871,21 +854,14 @@ def _tune_xgb(X, y, eom, name, trials, verbose, nthread=None):
     params["lambda"] = 10 ** params["lambda"]
     params["nthread"] = nthread
 
-    import xgboost as xgb
-
-    fitted = xgb.XGBRegressor(**params)
-    fitted.fit(X, y)
-    # Wrapped, never saved bare: an XGBRegressor pickles its booster through a
-    # checkpoint format that does not survive a move between platform builds.
-    model = estimators.XGBPanelModel(fitted, params=params, tuned_params=tuned)
+    model = estimators.XGBPanelModel(estimators.xgb_fit(X, y, params),
+                                     params=params, tuned_params=tuned)
 
     notes = _boundary_notes(
         {"max_depth": tuned["max_depth"], "subsample": tuned["subsample"],
          "lambda": tuned["lambda"], "eta": tuned["eta"]},
         {"max_depth": (1, 7), "subsample": (0.2, 1), "lambda": (-2, 2), "eta": (0.01, 0.15)},
     )
-    notes.append(f"nthread={nthread} (part of the model definition; xgboost scores "
-                 "depend on it)")
     return model, params, study.best_value, notes
 
 
@@ -930,11 +906,8 @@ def fit_nonlinear_transfer(country, base_model, family, kind, trials=None, verbo
     Unlike `fit_transfer`, the saved artifact is the `ENBoost` itself rather
     than a plain sklearn estimator with `nu * base.coef_` folded in, because a
     kernel ridge or a tree ensemble has no coefficient vector to fold. Two
-    consequences: unpickling needs `replication.estimators` importable, and
-    each artifact embeds its own copy of the base model. It also means the
-    nonlinear fits do NOT carry discrepancies 1 and 2---ENBoost fits its
-    final elastic net with the same `random_state`/`max_iter` the CV used, and
-    there is no coefficient fold to leave the intercept behind.
+    consequences: unpickling needs `src.estimators` importable, and each
+    artifact embeds its own copy of the base model.
     """
     trials = config.NONLINEAR_LOCAL_TRIALS if trials is None else trials
     X, y, eom = load_panel(config.TRAIN_DIR, country)

@@ -16,7 +16,7 @@ build needs already ship with this folder, in `Data/HelperData/`.) Details in
 ```bash
 uv sync                           # locked environment (Python 3.12)
 uv run python build_data.py       # WRDS -> panels and design matrices (hours, download-bound)
-uv run python fit_models.py       # every model, every country (~1 h linear, ~8 h more nonlinear)
+uv run python fit_models.py       # every model, every country (~1 h linear, ~10.5 h more nonlinear)
 uv run python make_exhibits.py    # predictions, portfolios, all 20 exhibits (~25 min)
 ```
 
@@ -41,7 +41,7 @@ an interrupted run is restarted by re-issuing the same command. `--dry-run` on
 Rough end-to-end budget: the data build is hours (WRDS download-bound); the
 linear and restricted fits about an hour with the restricted families run
 concurrently (\~3.5 h sequentially; add \~4.5 h more with `--no-fast-ridge`);
-the nonlinear families add \~8 h as two concurrent chains (12–18 h
+the nonlinear families add \~10.5 h as two concurrent chains (15–22 h
 sequentially); the exhibits \~25 min. Per-step figures are in each stage's
 section below. All the logic lives in `src/`.
 
@@ -109,7 +109,7 @@ exhibits have the paper's layout but not its numbers. From this directory:
 uv sync
 export GLM_DATA_DIR="$PWD/../PseudoData" GLM_RESULTS_DIR="$PWD/../PseudoResults"
 uv run python build_data.py       # ~30 s; finds the raw panels on disk, opens no WRDS connection
-uv run python fit_models.py       # all 554 model artifacts, ~1.5 h
+uv run python fit_models.py       # all 554 model artifacts, ~1.7 h
 uv run python make_exhibits.py    # all 20 exhibits -> ../PseudoResults, ~5 min
 ```
 
@@ -144,24 +144,26 @@ reproduces the environment from `pyproject.toml` + `uv.lock` (Python 3.12, via
 `.python-version`). The lock is universal, so it resolves the same way on
 Linux, macOS and Windows. The numerically load-bearing packages — numpy,
 pandas, pyarrow, scipy, scikit-learn, matplotlib, statsmodels, stargazer,
-xgboost — are pinned **exactly**, on purpose: a casual upgrade has moved
-figures by pixels (matplotlib font metrics) and would move tuned
+xgboost — are pinned **exactly**, on purpose: a casual upgrade moves
+figures by pixels (matplotlib font metrics) and can move tuned
 hyperparameters. Do not bump them without accepting a refit.
 
 **Randomness.** Every random draw uses a seed fixed in the code, so the
 replicator sets none: the optuna hyperparameter searches (`src/fitting.py`,
 line 46, `seed=0`); the RFF projection (`RFF_SEED`, `src/config.py`, line 66,
-applied at `src/fitting.py`, line 716); the Bayes posterior draws
-(`BAYES_SEED`, `src/config.py`, line 164, applied at `src/fitting.py`, lines
-547 and 678); and the elastic-net solver (`src/estimators.py`, lines 227 and
-291, `random_state=0`). xgboost is passed no seed and so uses its fixed
-default, 0. The pseudo data are seeded separately (`make_pseudo_data.py`,
-`--seed`, default 0). What can still differ across machines is described under
+applied at `src/fitting.py`, line 708); the Bayes posterior draws
+(`BAYES_SEED`, `src/config.py`, line 148, applied at `src/fitting.py`, lines
+540 and 670); the elastic-net solver (`src/estimators.py`, lines 221 and 285,
+`random_state=0`); and the rows and columns sampled for each XGB tree
+(`XGB_SAMPLING_SEED`, `src/estimators.py`, line 389, applied at line 425),
+which are drawn by numpy so that xgboost itself draws nothing at random. The
+pseudo data are seeded separately (`make_pseudo_data.py`, `--seed`, default
+0). How far results depend on the machine is described under
 [Threads and reproducibility](#threads-and-reproducibility).
 
 **Hardware.** The data build and every linear fit run fine on a laptop
 (hours, dominated by the WRDS download). The nonlinear families want a server
-— 12–18 h of fitting and up to \~21 GB peak for the pooled RFF fit; see
+— 15–22 h of fitting and up to \~21 GB peak for the pooled RFF fit; see
 [the nonlinear section](#the-nonlinear-families-rff-and-xgb). Disk: plan on
 \~20 GB under `Data/` (Raw 7.5 GB, Train 2 GB, Test 5.5 GB, Predictions
 1.5 GB, the rest small).
@@ -286,7 +288,7 @@ memory-bound, not core-bound):
 | `Backcast` (us + world_ex_us) | **\~1 + \~2 min** (29 + 150 min with `--no-fast-ridge`) |
 | Restricted families (Tables 7–8, all six) | \~3 h sequentially; \~35–40 min run concurrently (below) |
 | RFF family (Local → Global → transfers) | \~4.6 h (USA local 3.3 h, pooled 1 h) |
-| XGB family (Local → Global → transfers) | \~7.9 h (pooled fit alone 4.6 h) |
+| XGB family (Local → Global → transfers) | \~10.5 h (pooled fit alone 6 h) |
 
 The ridge searches are scored from precomputed per-fold moments by default —
 verified bit-identical to refitting sklearn per (alpha, fold), and \~90x faster
@@ -322,7 +324,7 @@ alarming:
 ## The nonlinear families (RFF and XGB)
 
 Everything needed to produce `Data/Models/{RFF,XGB}/**` — the models behind
-Tables 9, 10 and Figure 8. Budget **12–18 h** sequentially, or **\~8 h** with
+Tables 9, 10 and Figure 8. Budget **15–22 h** sequentially, or **\~10.5 h** with
 the two families run as concurrent jobs. Only `Data/Train/` (2 GB, 34
 parquets) is read by the fits; `Data/Test` and `Data/HelperData` are needed
 later, for `make_exhibits.py`.
@@ -348,8 +350,8 @@ trials; the pooled fits and the USA XGB local fit are cut to 20):
 |---|---|---|
 | `RFF-Local` USA | 2,642,280 | **3.3 h** (JPN, next largest: 27 min) |
 | `RFF-Global` | 4,051,633 | \~1 h; the feature expansion is 8.3 GB, peak \~21 GB |
-| `XGB-Local` USA | 2,642,280 | **3.0 h** (JPN: 2.1 h) |
-| `XGB-Global` | 4,051,633 | **\~4.6 h** |
+| `XGB-Local` USA | 2,642,280 | **4.2 h** (JPN: 2.5 h) |
+| `XGB-Global` | 4,051,633 | **\~6 h** |
 | all four transfer models, 136 artifacts | — | \~1 h |
 
 `<family>-Soft/USA` is not searched: the soft model shrinks a country toward
@@ -363,22 +365,16 @@ thread-invariant: CV scores come out identical from 1 to 16 BLAS threads, so
 scheduler, worker count and `OMP_NUM_THREADS` cannot change a result. The
 elastic-net transfers are effectively immune too.
 
-**xgboost is the opposite.** It accumulates histograms per thread, and the
-thread count moves the CV score by \~1.6e-3 relative — easily enough to change
-which optuna trial wins, and therefore the model. Every XGB fit therefore sets
-`nthread` explicitly: `config.XGB_THREADS = 1` per-country,
-`XGB_POOLED_THREADS = 8` for the pooled fit. **These are part of the model
-definition, not performance knobs** — changing either invalidates every XGB
-artifact, which is why neither is a command-line flag. Do not "speed up"
-`XGB-Global` with threads; the return is small anyway (25.6 s vs 25.9 s per
-panel between 8 and 16 threads).
+**xgboost needs one precaution.** Its own `subsample` draws different rows on
+its Windows and Linux builds, and at different thread counts, so a model fitted
+with it reproduces only on the platform that produced it. The package therefore
+does not use it: `estimators.xgb_fit` draws each tree's rows and columns with a
+seeded numpy generator and passes them to xgboost one tree at a time.
 
-Even so, XGB is bit-reproducible only **on the same platform build**: a
-different CPU/BLAS reduces histograms in a different order, moves the CV score
-by \~1e-3, and the search is an argmin over trials separated by less than that.
-Refitting XGB on different hardware produces a different, equally valid family
-— small changes in tuned parameters, same qualitative results. Fit the whole
-XGB family on one machine and keep it there.
+Fitted this way, the models reproduce bit-identically, which has been tested
+across Windows and Linux and from 1 to 16 threads. `nthread` is set explicitly
+on every fit: `config.XGB_THREADS = 1` per country, `XGB_POOLED_THREADS = 8`
+for the pooled fit.
 
 `--pooled-threads` (default 8, or `$GLM_POOLED_THREADS`) sets BLAS threads for
 a pooled *ridge* fit and is a pure speed knob — safe to raise, but keep it
@@ -420,10 +416,10 @@ two families as concurrent jobs — they share no artifacts:
 | chain | steps | \~wall |
 |---|---|---|
 | RFF | `RFF-Local` → `RFF-Global` → `RFF-Soft RFF-2Stage` | 4.6 h |
-| XGB | `XGB-Local` → `XGB-Global` → `XGB-Soft XGB-2Stage` | 7.9 h |
+| XGB | `XGB-Local` → `XGB-Global` → `XGB-Soft XGB-2Stage` | 10.5 h |
 
-With \~16 workers each, wall time is set by the XGB chain: about **8 h against
-12.4 h** sequentially. Start the XGB chain first, it is the longer one.
+With \~16 workers each, wall time is set by the XGB chain: about **10.5 h
+against 15 h** sequentially. Start the XGB chain first, it is the longer one.
 
 ### On a cluster (SLURM sketch)
 
@@ -456,8 +452,8 @@ sbatch --dependency=afterok:$jid2 rff_transfers.sh
 |---|---|---|---|
 | `RFF-Local` | 34 | 64 G | \~3.3 h |
 | `RFF-Global` | — runs alone | 32 G | \~1 h |
-| `XGB-Local` | 34 | 32 G | \~3 h |
-| `XGB-Global` | — runs alone | 32 G | \~4.6 h |
+| `XGB-Local` | 34 | 32 G | \~4.2 h |
+| `XGB-Global` | — runs alone | 32 G | \~6 h |
 | transfer fits | 34 | 32 G | \~1 h |
 
 Set `--workers` to the cores you were allocated, not the node's core count.
@@ -530,17 +526,17 @@ is the paper's online appendix; there are no other exhibits.
 | Figure 5 | `src/exhibits.py`, `figure_5` | 164–**187** | `Figures/figure_5.pdf`, `.png` | `2StageLate`, `GlobalSamples` |
 | Table 7 | `src/exhibits.py`, `table_7` | 587–594, written at **584** | `Tables/table_7.tex` | `Mispricing`, `Risk`, `Agnostic` |
 | Table 8 | `src/exhibits.py`, `table_8` | 597–605, written at **584** | `Tables/table_8.tex` | `Mispricing-Inv`, `Mispricing-Fund`, `Mispricing-Misc` |
-| Table 9 | `src/exhibits.py`, `table_9` | 610–**643** | `Tables/table_9.tex` | all `RFF-*` and `XGB-*` |
-| Table 10 | `src/exhibits.py`, `table_10` | 646–**660** | `Tables/table_10.tex` | all `RFF-*` and `XGB-*` |
+| Table 9 | `src/exhibits.py`, `table_9` | 610–**638** | `Tables/table_9.tex` | all `RFF-*` and `XGB-*` |
+| Table 10 | `src/exhibits.py`, `table_10` | 641–**655** | `Tables/table_10.tex` | all `RFF-*` and `XGB-*` |
 | Figure 6 | `src/exhibits.py`, `figure_6` | 190–**201** | `Figures/figure_6.pdf`, `.png` | `Bayes` |
 | Figure 7 | `src/exhibits.py`, `figure_7` | 204–**214** | `Figures/figure_7.pdf`, `.png` | `RollingGlobalness` |
-| Figure 8 | `src/exhibits.py`, `figure_8` | 690–**699** | `Figures/figure_8.pdf`, `.png` | all `RFF-*` and `XGB-*` |
+| Figure 8 | `src/exhibits.py`, `figure_8` | 685–**694** | `Figures/figure_8.pdf`, `.png` | all `RFF-*` and `XGB-*` |
 | Figure D.1 (online appendix) | `src/exhibits.py`, `figure_d1` | 252–**266** | `Figures/figure_d1.pdf`, `.png` | none |
 | Table D.1 (online appendix) | `src/exhibits.py`, `table_d1` | 506–**559** | `Tables/table_d1.tex` | `Bayes` |
 | Figure D.2 (online appendix) | `src/exhibits.py`, `figure_d2` | 217–**249** | `Figures/figure_d2.pdf`, `.png` | none |
-| Table E.1 (online appendix) | n/a | | | No output: lists the search spaces coded in `src/fitting.py`, lines 106 (ridge), 183–185 (transfer models), 278 (joint), 776–777 (RFF), 854–858 (XGB) |
-| Table F.1 (online appendix) | n/a | | | No output: lists the characteristic groups in `Data/HelperData/FactorDetails.csv` and `FeaturesClustersFixed.csv`, as built by `src/data_io.py`, lines 288–329 |
-| R² figures quoted in the text | `src/predictions.py`, `run` and `_write_backcast_r2` | **251**, **278** | `Data/Predictions/r2_summary.csv`, `backcast_r2.csv` | written by phase 1 of `make_exhibits.py` |
+| Table E.1 (online appendix) | n/a | | | No output: lists the search spaces coded in `src/fitting.py`, lines 106 (ridge), 183–185 (transfer models), 278 (joint), 768–769 (RFF), 837–841 (XGB) |
+| Table F.1 (online appendix) | n/a | | | No output: lists the characteristic groups in `Data/HelperData/FactorDetails.csv` and `FeaturesClustersFixed.csv`, as built by `src/data_io.py`, lines 277–317 |
+| R² figures quoted in the text | `src/predictions.py`, `run` and `_write_backcast_r2` | **246**, **273** | `Data/Predictions/r2_summary.csv`, `backcast_r2.csv` | written by phase 1 of `make_exhibits.py` |
 
 The `.tex` files hold the numbers of each table (panels separated by `%
 Panel` comments); the paper's tables are these with its own headers and
@@ -557,8 +553,9 @@ failed or an input is missing, 2 the command line is incoherent.
 
 Reproducibility expectations: under the locked environment, repeated runs
 reproduce the linear artifacts to ≤1e-15 relative (many bit-identically) and
-RFF tunes to identical hyperparameters; XGB reproduces bit-identically on the
-same platform only (see [Threads and reproducibility](#threads-and-reproducibility)).
+RFF tunes to identical hyperparameters; XGB reproduces bit-identically, tested
+across Windows and Linux (see
+[Threads and reproducibility](#threads-and-reproducibility)).
 
 ## References
 

@@ -4,8 +4,7 @@ Turns a selection of models and countries into an ordered list of artifacts to
 produce, resolves what each one needs first, runs them, and reports. Lives in
 the package rather than beside the CLI because it is registry logic: what
 depends on what, what is already on disk, and what order things may run in are
-all properties of `fitting.REGISTRY`, and keeping them apart is how the
-dependency-ordering race in `execute` went unnoticed.
+all properties of `fitting.REGISTRY`.
 
 `fit_models.py` is the command-line front end: it exists so the documented
 `uv run python fit_models.py` works, and defers to `main` here.
@@ -90,11 +89,10 @@ def parse_args(argv):
                              "fit. Size --workers against total memory instead (~3 GB per "
                              "million rows for RFF)")
     parser.add_argument("--pooled-threads", type=int, default=None, metavar="N",
-                        help=f"threads for a pooled fit, which runs alone (default: "
-                             f"{config.POOLED_BLAS_THREADS}, or $GLM_POOLED_THREADS). Raise "
-                             "it for XGB-Global, the longest fit, whose trees scale with "
-                             "cores; keep it low for the ridge searches, where a large "
-                             "OpenBLAS pool degrades badly")
+                        help=f"BLAS threads for a pooled ridge fit, which runs alone (default: "
+                             f"{config.POOLED_BLAS_THREADS}, or $GLM_POOLED_THREADS). Keep it "
+                             "low: a large OpenBLAS pool degrades badly. XGB-Global is not "
+                             "affected")
     parser.add_argument("--fast-ridge", action=argparse.BooleanOptionalAction, default=True,
                         help="score the ridge search from precomputed per-fold moments: "
                              "bit-identical, ~90x on the pooled fits (Global, Backcast), "
@@ -333,12 +331,9 @@ def _run_many(items, ctx, scheduler, workers, memory_limit=None):
 
     if scheduler == "sync" or workers == 1:
         # One fit at a time, so nothing contends and it may use several BLAS
-        # threads. Safe for reproducibility, and each half of that was
-        # measured rather than assumed: ridge and elastic-net results are
-        # thread-count invariant, and xgboost---which is not---pins its own
-        # `nthread` in the model parameters, which overrides the surrounding
-        # threadpool_limits. So a country fitted alone and the same country
-        # fitted among 34 produce the same artifact.
+        # threads. The results do not depend on the thread count, so a country
+        # fitted alone and the same country fitted among 34 produce the same
+        # artifact.
         return [_run_one(item, ctx, limit_blas=False) for item in items]
 
     import dask
@@ -351,7 +346,7 @@ def _run_many(items, ctx, scheduler, workers, memory_limit=None):
     from dask.distributed import Client, LocalCluster
 
     # Process workers are safe here because the fit functions live in the
-    # importable replication.fitting, so workers import it rather than
+    # importable src.fitting, so workers import it rather than
     # re-executing this script. data_build deliberately sticks to threads
     # instead: its downloads are I/O-bound and hold a WRDS connection.
     #

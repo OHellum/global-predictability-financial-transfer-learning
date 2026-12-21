@@ -28,10 +28,9 @@ COUNTRY_MODEL_DIRS = {
     "JointTune": config.JOINT_TUNE_MODEL_DIR,
 }
 
-# Tables 7 and 8: the restricted-characteristic 2stage models. Their tree is
-# the notebook's, in which Mispricing/ holds per-country pickles beside the
-# three sub-group directories; config.restricted_dir is the one place that
-# nesting is expressed.
+# Tables 7 and 8: the restricted-characteristic 2stage models. Mispricing/
+# holds per-country pickles beside its three sub-group directories;
+# config.restricted_dir is the one place that nesting is expressed.
 COUNTRY_MODEL_DIRS.update(
     {model: config.restricted_dir(model) for model in config.RESTRICTED_MODELS})
 

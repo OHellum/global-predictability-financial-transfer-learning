@@ -27,10 +27,7 @@ BACKCAST_R2_PATH = os.path.join(config.PREDICTIONS_DIR, "backcast_r2.csv")
 # weights each country by its number of observations, i.e. it is the R2 of one
 # stacked panel, and it is what the paper's Section 3 defines R2_OOS to be.
 # Every aggregate the package publishes uses it: Figure 1's "All" bar and
-# Table 9 Panel A. The summary used to also carry a "Total" row (the
-# equal-weighted average across countries); it fed nothing and quoting it in
-# place of the pooled statistic is a mistake waiting to happen, so it was
-# dropped. is_cached() treats a summary still containing it as stale.
+# Table 9 Panel A.
 AGGREGATE_ROWS = ["Pooled"]
 
 
@@ -170,8 +167,8 @@ def stale_against_models():
     """True when a model artifact is newer than the cached summary.
 
     The name check below catches a model being *added*; this catches one being
-    *refitted*, which changes no column name and so used to leave the cache
-    looking complete.
+    *refitted*, which changes no column name and would otherwise leave the
+    cache looking complete.
 
     Copying or restoring Data/Models touches mtimes and will trigger a rebuild
     that was not strictly needed.
@@ -199,8 +196,6 @@ def is_cached():
     if _backcast_models_fitted() and not os.path.exists(BACKCAST_R2_PATH):
         return False
     cached = pd.read_csv(R2_SUMMARY_PATH, index_col="country")
-    if "Total" in cached.index:  # pre-2026-09 format; see AGGREGATE_ROWS
-        return False
     return set(available_models(data_io.list_countries())) <= set(cached.columns)
 
 

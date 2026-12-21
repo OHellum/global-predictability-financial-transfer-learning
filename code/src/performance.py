@@ -68,7 +68,7 @@ def alpha_table(regressions, column_groups, covariate_order):
     table.dep_var_name = None
     table.show_footer = False
     # Format to a fixed two decimals rather than rounding to a float: stargazer
-    # renders whatever it is handed, so np.round(2.0, 2) printed "2.0" and
+    # renders whatever it is handed, so np.round(2.0, 2) would print "2.0" and
     # np.round(0.3, 2) "0.3", inconsistent with the two-decimal coefficients
     # above them in the same column.
     table.add_line("IR", [f"{information_ratio(r):.2f}" for r in regressions])

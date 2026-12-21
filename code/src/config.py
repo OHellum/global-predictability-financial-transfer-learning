@@ -72,28 +72,12 @@ RFF_PROJECTION_PATH = os.path.join(MODEL_DIR, "RFF", "projection.npy")
 # measured on IRL, identical work slowed 9.4x over 20 repetitions and stayed
 # slow for the life of the process, while 8 threads held flat. Per-country fits
 # are pinned to 1 thread instead, because there the parallelism is across
-# processes.
-#
-# 8 is a floor chosen for the ridge searches, not a ceiling for everything.
-# `XGB-Global` is the longest single fit in the package and xgboost's tree
-# building scales with threads without the small-matrix pathology, so on a
-# machine with cores to spare raise this for that step (--pooled-threads, or
-# GLM_POOLED_THREADS). The ridge-based pooled fits -- Global, Backcast,
-# RFF-Global -- are the ones that want it kept low.
+# processes. This covers the ridge-based pooled fits; xgboost has its own count
+# below.
 POOLED_BLAS_THREADS = int(os.environ.get("GLM_POOLED_THREADS") or 8)
 
-# Threads xgboost may use, set explicitly on every fit rather than inherited
-# from the environment. **This is part of the model definition, not a
-# performance knob.** Unlike the ridge path -- whose CV scores were measured
-# identical from 1 to 16 threads -- xgboost sums its histograms per thread, so
-# the score depends on how many there are: 1/2/4/8/16 threads gave five
-# distinct CV scores on IRL, spread 1.6e-3 relative. That is far more than
-# enough to change which optuna trial wins, and hence the fitted model.
-#
-# Pinning it here means an XGB fit reproduces regardless of the machine, the
-# scheduler or OMP_NUM_THREADS. Changing it invalidates every XGB artifact.
-# Per-country fits run one country per process and so use 1; the pooled fit has
-# no such parallelism and gets the larger count.
+# xgboost threads, set on every fit rather than inherited from the environment.
+# Per-country fits run one country per process; the pooled fit runs alone.
 XGB_THREADS = 1
 XGB_POOLED_THREADS = 8
 
@@ -130,10 +114,10 @@ RESTRICTED_MODELS = list(THEORY_GROUPS) + MISPRICING_SUBGROUP_MODELS
 def restricted_dir(model):
     """Where one restricted model's per-country pickles live.
 
-    Reproduces the source notebook's layout, in which Data/Models/Mispricing
-    holds both the mispricing models themselves and the three sub-group
-    directories. Expressed here (and reached only through
-    artifacts.model_path) so that nothing else has to know about the nesting.
+    Data/Models/Mispricing holds both the mispricing models themselves and
+    the three sub-group directories. That nesting is expressed here (and
+    reached only through artifacts.model_path) so that nothing else has to
+    know about it.
     """
     group, _, subgroup = model.partition("-")
     return os.path.join(MODEL_DIR, group, subgroup) if subgroup else os.path.join(MODEL_DIR, group)
@@ -162,11 +146,6 @@ GAMMA_UPPER_PATH = os.path.join(DATA_DIR, "gamma_upper.npy")
 # Posterior draws used to summarise globalness. 10,000.
 BAYES_DRAWS = 10_000
 BAYES_SEED = 0
-
-# How the local block of the posterior mean's right-hand side is ordered.
-# "country_major" matches the layout of the precision matrix (A22 is
-# block-diagonal by country) and of JointModel.fit, and is correct.
-BAYES_RHS_ORDER = "country_major"
 
 # Figure 7: globalness recomputed on a trailing window of the test sample,
 # plotted at the window's end month. Hyperparameters stay those tuned up to
