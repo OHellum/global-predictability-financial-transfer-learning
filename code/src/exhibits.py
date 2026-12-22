@@ -619,6 +619,12 @@ def table_9():
       the universe of every portfolio exhibit in the paper (Tables 2, 4, 5).
     """
     pooled = predictions.pooled_r2()
+    missing = [model for model in config.NONLINEAR_MODELS if model not in pooled.index]
+    if missing:
+        raise data_io.MissingInputError(
+            predictions.R2_SUMMARY_PATH,
+            f"no {missing[0]} predictions; fit the {missing[0].partition('-')[0]} family "
+            "first (see README.md), then run make_exhibits.py")
     panels = []
     for title, statistic in (
         (r"Panel A: $R^2_{OOS}$", lambda model: pooled[model]),

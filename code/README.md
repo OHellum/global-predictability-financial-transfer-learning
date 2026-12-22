@@ -526,11 +526,11 @@ is the paper's online appendix; there are no other exhibits.
 | Figure 5 | `src/exhibits.py`, `figure_5` | 164–**187** | `Figures/figure_5.pdf`, `.png` | `2StageLate`, `GlobalSamples` |
 | Table 7 | `src/exhibits.py`, `table_7` | 587–594, written at **584** | `Tables/table_7.tex` | `Mispricing`, `Risk`, `Agnostic` |
 | Table 8 | `src/exhibits.py`, `table_8` | 597–605, written at **584** | `Tables/table_8.tex` | `Mispricing-Inv`, `Mispricing-Fund`, `Mispricing-Misc` |
-| Table 9 | `src/exhibits.py`, `table_9` | 610–**638** | `Tables/table_9.tex` | all `RFF-*` and `XGB-*` |
-| Table 10 | `src/exhibits.py`, `table_10` | 641–**655** | `Tables/table_10.tex` | all `RFF-*` and `XGB-*` |
+| Table 9 | `src/exhibits.py`, `table_9` | 610–**644** | `Tables/table_9.tex` | all `RFF-*` and `XGB-*` |
+| Table 10 | `src/exhibits.py`, `table_10` | 647–**661** | `Tables/table_10.tex` | all `RFF-*` and `XGB-*` |
 | Figure 6 | `src/exhibits.py`, `figure_6` | 190–**201** | `Figures/figure_6.pdf`, `.png` | `Bayes` |
 | Figure 7 | `src/exhibits.py`, `figure_7` | 204–**214** | `Figures/figure_7.pdf`, `.png` | `RollingGlobalness` |
-| Figure 8 | `src/exhibits.py`, `figure_8` | 685–**694** | `Figures/figure_8.pdf`, `.png` | all `RFF-*` and `XGB-*` |
+| Figure 8 | `src/exhibits.py`, `figure_8` | 691–**700** | `Figures/figure_8.pdf`, `.png` | all `RFF-*` and `XGB-*` |
 | Figure D.1 (online appendix) | `src/exhibits.py`, `figure_d1` | 252–**266** | `Figures/figure_d1.pdf`, `.png` | none |
 | Table D.1 (online appendix) | `src/exhibits.py`, `table_d1` | 506–**559** | `Tables/table_d1.tex` | `Bayes` |
 | Figure D.2 (online appendix) | `src/exhibits.py`, `figure_d2` | 217–**249** | `Figures/figure_d2.pdf`, `.png` | none |
