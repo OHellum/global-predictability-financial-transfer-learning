@@ -4,12 +4,11 @@ This module is the single source of path construction: both the fitter that
 writes an artifact and the loader that reads it back go through `model_path`,
 so the two can never drift apart.
 
-Writes are atomic. Every save goes to `<path>.tmp` in the destination
-directory and is then moved into place with `os.replace`, mirroring the
-download step in data_build. This matters for resumability: `fit_models.py`
-decides what still needs fitting by asking whether the output file exists, so
-a run interrupted mid-write must never leave a truncated file behind that
-would be mistaken for finished work.
+Writes are atomic. Every save goes to a temporary file in the destination
+directory and is then moved into place with `os.replace`. This matters for
+resumability: `fit_models.py` decides what still needs fitting by asking
+whether the output file exists, so a run interrupted mid-write must never
+leave a truncated file behind that would be mistaken for finished work.
 """
 import os
 import pickle
@@ -113,12 +112,9 @@ def _atomic_write(path, write, mode, encoding=None):
     atomic within one filesystem. On failure the temp is removed, so a crashed
     run leaves neither a truncated artifact nor litter for the next one.
 
-    The temp name is unique per call, not `<path>.tmp`. Two workers writing the
-    same destination is rare but real -- every process fitting an RFF model
-    calls `fitting.rff_projection`, and on a cold start they all find no
-    projection and all save one. With a shared temp name they overwrite each
-    other's partial file and then race on the rename, which surfaces as a
-    scatter of unrelated-looking failures that moves around between runs.
+    The temp name is unique per call, because several workers can write the
+    same destination at once: on a cold start every RFF fit saves the shared
+    projection (`fitting.rff_projection`).
     """
     directory = os.path.dirname(path) or "."
     os.makedirs(directory, exist_ok=True)

@@ -230,14 +230,9 @@ def run_unit(kind, unit, ctx, limit_blas):
         optuna.logging.set_verbosity(optuna.logging.WARNING)
 
     started = time.time()
-    # With several worker processes each BLAS pool would otherwise size itself
-    # to the whole machine and the workers would fight over the cores, so
-    # per-country fits get one thread each.
-    #
-    # A pooled fit runs alone and does want several threads---but not all of
-    # them. OpenBLAS sized to every core degrades sharply under the many small
-    # solves a CV search performs, and does not recover within the process, so
-    # the count is capped rather than left to default.
+    # Per-country fits get one BLAS thread each, because the parallelism is
+    # across worker processes. A pooled fit runs alone and gets several, but
+    # capped: see config.POOLED_BLAS_THREADS.
     threads = ctx.pooled_threads or config.POOLED_BLAS_THREADS
     with threadpool_limits(limits=1 if limit_blas else threads):
         result = fitting.RUNNERS[kind](unit, ctx)
@@ -252,13 +247,6 @@ def execute(units, ctx, args):
     a topological sort of the dependency graph: a model never appears before
     something it needs. Within a model the units are independent, so they run
     together.
-
-    Doing it any other way races. `resolve_dependencies` treats a prerequisite
-    as satisfied when it is in the same run's plan, which is only true if the
-    plan is actually executed in order---and running every per-country unit
-    concurrently is not. `--models Local Soft` would start Soft/ARG before
-    Local/USA existed, and `--models JointTune Joint` would run the pooled
-    Joint before any of the per-country JointTune fits it consumes.
     """
     scheduler = "sync" if args.sequential else args.scheduler
     workers = 1 if scheduler == "sync" else max(1, args.workers)
@@ -295,12 +283,9 @@ def _run_one(item, ctx, limit_blas):
 def _worker_memory_limit(requested):
     """What to pass LocalCluster as `memory_limit`.
 
-    Defaults to the machine's whole memory *per worker*: no fit will approach
-    it, so dask never pauses or kills, but it is still a normal limit rather
-    than the disabled path.
-
-    NOT `memory_limit=0`. That nominally means "no limit" and is the obvious
-    way to express this, but it hangs the cluster.
+    Defaults to the machine's whole memory per worker: no fit will approach
+    it, so dask never pauses or kills a worker. Not `memory_limit=0`, which
+    hangs the cluster.
     """
     if requested is not None:
         return requested
@@ -314,14 +299,9 @@ def _worker_memory_limit(requested):
 def _run_many(items, ctx, scheduler, workers, memory_limit=None):
     """Per-country fits, largest panel first so the long poles start early.
 
-    The rule is: **processes across fits, threads within one fit**. There is
-    never a reason to do both---workers competing for the same cores is how
-    the OpenBLAS degradation gets triggered.
-
-    So the worker count is capped at the amount of work. `--countries USA` is
-    one fit; spinning up a cluster for it would leave workers idle, each having
-    paid for its own numpy/sklearn/xgboost import, and would still confine the
-    fit to a single thread.
+    Processes across fits, threads within one fit, never both. The worker
+    count is capped at the number of fits, so a single fit runs in this
+    process and may use several threads.
     """
     memory_limit = _worker_memory_limit(memory_limit)
     lengths = data_io.country_train_lengths()
@@ -346,24 +326,14 @@ def _run_many(items, ctx, scheduler, workers, memory_limit=None):
     from dask.distributed import Client, LocalCluster
 
     # Process workers are safe here because the fit functions live in the
-    # importable src.fitting, so workers import it rather than
-    # re-executing this script. data_build deliberately sticks to threads
-    # instead: its downloads are I/O-bound and hold a WRDS connection.
+    # importable src.fitting, so workers import it rather than re-executing
+    # this script.
     #
-    # memory_limit must be set, and set high---see _worker_memory_limit.
-    # dask's default is 'auto' = system memory / n_workers, which at 34 workers
-    # on a 68 GB box is 2.0 GB each: it pauses a worker at 1.4 GB and kills it
-    # at 1.9 GB, while the USA RFF fit legitimately needs ~8 GB. The big
-    # countries get killed for doing their job, and it looks like a crash
-    # rather than a limit.
-    #
-    # Spilling would not save it either: the memory is numpy arrays live inside
-    # a running task, not graph data dask can move to disk, so pausing and
-    # killing are the only levers it has, and both are wrong here.
-    #
-    # What actually bounds a run is total memory across workers---roughly
-    # 3 GB per million rows for RFF, summed over the countries in flight. Size
-    # --workers against that, not against the core count.
+    # memory_limit must be set, and set high: see _worker_memory_limit. dask's
+    # default is system memory / n_workers, and it kills a worker that exceeds
+    # it, while the largest fit (USA RFF) needs ~8 GB. What bounds a run is
+    # total memory across workers, roughly 3 GB per million rows for RFF, so
+    # size --workers against that, not against the core count.
     with LocalCluster(n_workers=workers, threads_per_worker=1, processes=True,
                       dashboard_address=None,
                       memory_limit=memory_limit) as cluster, Client(cluster) as client:

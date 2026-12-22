@@ -46,11 +46,8 @@ def list_panel_countries():
 def list_countries():
     """Uppercase ISO3 codes of the countries the exhibits are built over.
 
-    Derived from the panels, not from Data/Models/Local. Enumerating fitted
-    models here would make every exhibit silently narrow to whatever the last
-    fitting run happened to finish: interrupt fit_models.py with five local
-    models on disk and the whole paper would quietly be rebuilt on five
-    countries.
+    Derived from the panels, not from Data/Models/Local, so the exhibits
+    never narrow to whatever has been fitted so far.
     """
     return list_panel_countries()
 
@@ -79,7 +76,6 @@ def country_train_lengths():
 
 def _unpickle(path):
     with warnings.catch_warnings():
-        # Linear models pickled under a different sklearn minor version load fine.
         warnings.simplefilter("ignore")
         with open(path, "rb") as f:
             return pickle.load(f)

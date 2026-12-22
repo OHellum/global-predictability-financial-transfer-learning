@@ -60,7 +60,7 @@ def available_models(countries):
     The linear five are assumed present---without them nothing works and the
     loaders say so. Joint, the two nonlinear families and the
     restricted-characteristic models of Tables 7 and 8 are optional, so a
-    partial repository still produces the exhibits it can.
+    partial run still produces the exhibits it can.
     """
     models = ["Local", "Hard", "Global", "Soft", "2Stage"]
     if os.path.exists(config.JOINT_MODEL_PATH):

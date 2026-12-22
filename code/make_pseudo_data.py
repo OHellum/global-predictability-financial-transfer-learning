@@ -35,7 +35,7 @@ and every subsample window exist. The number of stocks per country is far
 smaller (25-100, against a median of 39-4,243 per month in the real panels;
 large countries stay larger than small ones), stocks never enter or leave,
 and returns, market equity and characteristics are draws from the
-distributions below. Returns carry a weak linear signal in the
+distributions below. Returns carry a linear signal in the
 characteristics -- a random coefficient vector common to all countries plus a
 random country deviation -- so that the estimators have something to fit; the
 coefficients themselves are random and unrelated to any real estimate.
@@ -108,7 +108,7 @@ def pseudo_country(country, index, chars, theta_global, market, seed, scale):
     # Market equity: a persistent lognormal size per stock with monthly noise.
     me = np.round(np.exp(rng.normal(5.0, 1.8, n_stocks)[stock] + rng.normal(0.0, 0.1, n)), 3)
 
-    # Returns: world market + country market + weak signal + noise.
+    # Returns: world market + country market + signal + noise.
     theta = theta_global + rng.normal(0.0, LOCAL_SIGNAL_SD, p)
     country_market = market.reindex(months).to_numpy() + rng.normal(0.0, 0.02, T)
     ret = country_market[month] + np.nan_to_num(X) @ theta + rng.normal(0.0, NOISE_SD, n)

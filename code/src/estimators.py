@@ -136,15 +136,10 @@ def ridge_fold_moments(X, y, time, K=5):
     `scipy.linalg.solve(..., assume_a='pos')`. All of that is reproduced in
     `ridge_cv_score`; only the two cross-products move out of the loop.
 
-    MEMORY: this holds every fold's validation slice at once, and those
-    partition the panel, so it keeps roughly **2x the panel** resident where
-    the slow path keeps one copy plus one fold at a time. The per-fold Grams
-    are p x p and negligible beside that. On the largest samples this is the
-    binding constraint rather than the speed: Global (4.05M x 111) peaks near
-    7 GB and Backcast/world_ex_us (7.87M x 111) near 14 GB. Holding the slices
-    is what keeps the scoring bit-identical -- scoring from precomputed
-    validation moments instead would drop the memory back to the Grams alone
-    but reorders the arithmetic, so it is deliberately not done.
+    Memory: this holds every fold's validation slice at once, and those
+    partition the panel, so it keeps roughly 2x the panel resident. Global
+    (4.05M x 111) peaks near 7 GB and Backcast/world_ex_us (7.87M x 111) near
+    14 GB.
     """
     dates = pd.unique(time)
     idx = int(np.ceil(len(dates) / K))

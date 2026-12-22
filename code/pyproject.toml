@@ -4,16 +4,11 @@ version = "0.1.0"
 description = "Replication package for 'How Global is Predictability?'"
 requires-python = ">=3.12"
 
-# The packages that determine numerical output are pinned exactly, to the
-# versions under which the paper's model artifacts and exhibits were produced.
-# A refit must differ from them only because of a code change, never because
-# a library moved underneath us. Everything else is left loose. Exact versions
-# for the whole tree live in uv.lock, which is what makes `uv sync` reproduce
-# this environment elsewhere.
-#
-# One recorded exception: the paper's linear ridge artifacts (Local, Global,
-# Soft, 2Stage, JointTune) were written under scikit-learn 1.9.0 and reproduce
-# under the pinned 1.8.0 to <=1e-17 on predictions rather than bit-for-bit.
+# The packages that determine numerical output are pinned exactly, so that a
+# refit differs only because of a code change, never because a library moved
+# underneath us. Everything else is left loose. Exact versions for the whole
+# tree live in uv.lock, which is what makes `uv sync` reproduce this
+# environment elsewhere.
 dependencies = [
     # panels, linear algebra and estimation - pinned, see above
     "numpy==2.4.2",
@@ -38,7 +33,7 @@ dependencies = [
     "stargazer==0.0.7",
     # build_data.py downloads from contrib.global_factor on WRDS
     "wrds>=3.2",
-    # not used by the CLIs; kept so the lock matches the environment of record
+    # not used by the CLIs
     "ipykernel>=6.29",
 ]
 

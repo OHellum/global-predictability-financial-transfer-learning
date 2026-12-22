@@ -66,14 +66,10 @@ RFF_P = 2**8
 RFF_SEED = 0
 RFF_PROJECTION_PATH = os.path.join(MODEL_DIR, "RFF", "projection.npy")
 
-# Threads for a pooled fit, which runs alone and so is the one case where
-# multi-threading is wanted. NOT left unlimited: OpenBLAS sized to all 16 cores
-# degrades badly under the many small matrix solves a CV search performs --
-# measured on IRL, identical work slowed 9.4x over 20 repetitions and stayed
-# slow for the life of the process, while 8 threads held flat. Per-country fits
-# are pinned to 1 thread instead, because there the parallelism is across
-# processes. This covers the ridge-based pooled fits; xgboost has its own count
-# below.
+# Threads for a pooled ridge fit, which runs alone. Capped, because OpenBLAS
+# sized to every core slows down sharply under the many small matrix solves a
+# CV search performs. Per-country fits use one thread each, because there the
+# parallelism is across processes. xgboost has its own count below.
 POOLED_BLAS_THREADS = int(os.environ.get("GLM_POOLED_THREADS") or 8)
 
 # xgboost threads, set on every fit rather than inherited from the environment.
@@ -143,7 +139,7 @@ MEAN_FRACS_PATH = os.path.join(DATA_DIR, "mean_fracs.npy")
 GAMMA_LOWER_PATH = os.path.join(DATA_DIR, "gamma_lower.npy")
 GAMMA_UPPER_PATH = os.path.join(DATA_DIR, "gamma_upper.npy")
 
-# Posterior draws used to summarise globalness. 10,000.
+# Posterior draws used to summarise globalness.
 BAYES_DRAWS = 10_000
 BAYES_SEED = 0
 

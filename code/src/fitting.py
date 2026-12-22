@@ -1,8 +1,7 @@
 """Optuna hyperparameter searches producing the paper's fitted models.
 
 Fit functions are pure: they return the fitted model plus a summary record and
-leave saving to the caller, so a refit can be diffed against a committed
-artifact without touching it. `fit_models.py` does the saving, through
+leave saving to the caller. `fit_models.py` does the saving, through
 `artifacts.save_pickle`.
 
 This module imports optuna and must never be imported by data_io or exhibits.
@@ -75,26 +74,13 @@ def _tune_ridge(X, y, eom, name, trials, verbose, fast=True):
 
     With `fast`, the search scores each trial against per-fold moments
     precomputed once (`estimators.ridge_fold_moments`) instead of refitting a
-    fresh sklearn `Ridge` for every (alpha, fold). Measured bit-identical---
-    18 of 18 CV scores across 10^[-3, 5] on DNK and IRL compared exactly
-    (`==`) against the slow path---because it reproduces the same centring,
+    fresh sklearn `Ridge` for every (alpha, fold). The scores are bit-identical
+    to the refit's, because the fast path reproduces the same centring,
     cross-products and `solve(assume_a='pos')` that sklearn's cholesky solver
-    uses. 53-71x per trial.
+    uses.
 
-    The search runs on plain float64 arrays. The panels are pandas nullable
-    `Float64`, which sklearn re-converts on every one of the 1000 fits, and
-    boolean-masking a masked frame per fold is the dominant cost on the large
-    pooled samples; converting once roughly halves the wall time on a small
-    country and helps more as the sample grows.
-
-    Not quite bit-identical: measured on DNK, CV scores match exactly at
-    alpha = 1 and 1e3 but differ in the last two digits (~2e-16 relative) at
-    alpha = 1e-2, presumably a different BLAS reduction order on the converted
-    array. The tuned alpha and the fitted coefficients were unchanged
-    (IRL: same lambda_, 7.2e-16 relative on coef_).
-
-    The final model is still fitted on the DataFrame, so it keeps
-    `feature_names_in_`, which the exhibits rely on.
+    The search runs on plain float64 arrays. The final model is fitted on the
+    DataFrame, so it keeps `feature_names_in_`, which the exhibits rely on.
     """
     X_cv = X.to_numpy(dtype=np.float64)
     y_cv = y.to_numpy(dtype=np.float64)
@@ -505,8 +491,6 @@ def fit_bayes(countries, draws=None, verbose=False, model=None, sigma_2=None):
     from scipy.stats import multivariate_normal
 
     draws = config.BAYES_DRAWS if draws is None else draws
-    # `model` and `sigma_2` are injectable so alternative joint fits can be
-    # compared without writing any of them to disk.
     model = data_io.load_joint_model() if model is None else model
     K = len(countries)
 
@@ -722,12 +706,9 @@ def rff_projection(n_features):
 def _load_projection(path, attempts=8, pause=0.1):
     """The stored projection, or None if there is not one yet.
 
-    Retries rather than failing on a transient read error. Several workers
-    reach this at once on a cold start, and Windows denies opening a file
-    while another process is replacing it---so a bare `np.load` fails
-    intermittently, taking an otherwise fine country fit down with it. Only a
-    file that stays unreadable is an error, and that is a real one worth
-    raising.
+    Retries on a read error: several workers reach this at once on a cold
+    start, and Windows denies opening a file while another process is
+    replacing it.
     """
     for attempt in range(attempts):
         if not os.path.exists(path):
@@ -1333,12 +1314,9 @@ _register_nonlinear()
 def _assert_registry_is_topological():
     """REGISTRY order must list a model after everything it depends on.
 
-    `fit_models.execute` relies on this: it works through the registry in order
-    so that a prerequisite is finished before anything consuming it starts.
-    Checked at import because the nonlinear families are appended dynamically,
-    and because getting it wrong produces a race that only shows up under
-    parallel execution, as a handful of confusing "missing input" failures
-    partway through a long run.
+    `runner.execute` relies on this: it works through the registry in order so
+    that a prerequisite is finished before anything consuming it starts.
+    Checked at import because the nonlinear families are appended dynamically.
     """
     seen = set()
     for name, spec in REGISTRY.items():

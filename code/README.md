@@ -150,12 +150,12 @@ hyperparameters. Do not bump them without accepting a refit.
 
 **Randomness.** Every random draw uses a seed fixed in the code, so the
 replicator sets none: the optuna hyperparameter searches (`src/fitting.py`,
-line 46, `seed=0`); the RFF projection (`RFF_SEED`, `src/config.py`, line 66,
-applied at `src/fitting.py`, line 708); the Bayes posterior draws
-(`BAYES_SEED`, `src/config.py`, line 148, applied at `src/fitting.py`, lines
-540 and 670); the elastic-net solver (`src/estimators.py`, lines 221 and 285,
+line 45, `seed=0`); the RFF projection (`RFF_SEED`, `src/config.py`, line 66,
+applied at `src/fitting.py`, line 692); the Bayes posterior draws
+(`BAYES_SEED`, `src/config.py`, line 144, applied at `src/fitting.py`, lines
+524 and 654); the elastic-net solver (`src/estimators.py`, lines 216 and 280,
 `random_state=0`); and the rows and columns sampled for each XGB tree
-(`XGB_SAMPLING_SEED`, `src/estimators.py`, line 389, applied at line 425),
+(`XGB_SAMPLING_SEED`, `src/estimators.py`, line 384, applied at line 420),
 which are drawn by numpy so that xgboost itself draws nothing at random. The
 pseudo data are seeded separately (`make_pseudo_data.py`, `--seed`, default
 0). How far results depend on the machine is described under
@@ -534,8 +534,8 @@ is the paper's online appendix; there are no other exhibits.
 | Figure D.1 (online appendix) | `src/exhibits.py`, `figure_d1` | 252–**266** | `Figures/figure_d1.pdf`, `.png` | none |
 | Table D.1 (online appendix) | `src/exhibits.py`, `table_d1` | 506–**559** | `Tables/table_d1.tex` | `Bayes` |
 | Figure D.2 (online appendix) | `src/exhibits.py`, `figure_d2` | 217–**249** | `Figures/figure_d2.pdf`, `.png` | none |
-| Table E.1 (online appendix) | n/a | | | No output: lists the search spaces coded in `src/fitting.py`, lines 106 (ridge), 183–185 (transfer models), 278 (joint), 768–769 (RFF), 837–841 (XGB) |
-| Table F.1 (online appendix) | n/a | | | No output: lists the characteristic groups in `Data/HelperData/FactorDetails.csv` and `FeaturesClustersFixed.csv`, as built by `src/data_io.py`, lines 277–317 |
+| Table E.1 (online appendix) | n/a | | | No output: lists the search spaces coded in `src/fitting.py`, lines 92 (ridge), 169–171 (transfer models), 264 (joint), 749–750 (RFF), 818–822 (XGB) |
+| Table F.1 (online appendix) | n/a | | | No output: lists the characteristic groups in `Data/HelperData/FactorDetails.csv` and `FeaturesClustersFixed.csv`, as built by `src/data_io.py`, lines 273–313 |
 | R² figures quoted in the text | `src/predictions.py`, `run` and `_write_backcast_r2` | **246**, **273** | `Data/Predictions/r2_summary.csv`, `backcast_r2.csv` | written by phase 1 of `make_exhibits.py` |
 
 The `.tex` files hold the numbers of each table (panels separated by `%
